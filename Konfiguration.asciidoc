@@ -1,0 +1,81 @@
+# Konfiguration
+
+Alle Einstellungen stehen in `config.py` und lassen sich über **Umgebungsvariablen** überschreiben, ohne dass du den Code ändern musst.
+
+**Einmalig beim Start:**
+```bash
+FACEGATE_MATCH_THRESHOLD=0.5 FACEGATE_UNLOCK_SECONDS=3 python main.py
+```
+
+**Dauerhaft im Autostart:** In `/etc/systemd/system/facegate.service` unter `[Service]` eintragen:
+```ini
+Environment=FACEGATE_MATCH_THRESHOLD=0.5
+Environment=FACEGATE_RELAY_ACTIVE_HIGH=0
+```
+Danach `sudo systemctl daemon-reload && sudo systemctl restart facegate`.
+
+## Alle Einstellungen
+
+### Erkennung
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `FACEGATE_MATCH_THRESHOLD` | `0.42` | Mindest-Ähnlichkeit für einen Treffer. Höher ist strenger. |
+| `FACEGATE_DETECTION_SCORE` | `0.85` | Mindest-Konfidenz, damit YuNet etwas als Gesicht wertet |
+| `FACEGATE_MIN_FACE` | `80` | Mindestgröße eines Gesichts in Pixel. Kleinere (weiter entfernte) Gesichter werden ignoriert. |
+| `FACEGATE_CONFIRM_FRAMES` | `4` | So viele Bilder in Folge, bevor entschieden wird |
+
+### Kamera
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `FACEGATE_CAMERA` | `auto` | `auto`, `picamera`, `usb` oder Pfad zu einer Videodatei |
+| `FACEGATE_WIDTH` | `1280` | Auflösung der Aufnahme |
+| `FACEGATE_HEIGHT` | `720` | |
+| `FACEGATE_DETECT_WIDTH` | `640` | Bildbreite für die Gesichtssuche. Kleiner ist schneller, findet aber weniger entfernte Gesichter. |
+
+### Tür
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `FACEGATE_DOOR_PERMISSION` | `tuer` | Welche Berechtigung die Tür öffnet |
+| `FACEGATE_RELAY_PIN` | `17` | GPIO-Nummer (BCM, nicht Pin-Nummer) |
+| `FACEGATE_RELAY_ACTIVE_HIGH` | `1` | `0` für Relaismodule, die bei LOW schalten |
+| `FACEGATE_UNLOCK_SECONDS` | `5` | Wie lange das Relais anzieht |
+
+### Protokoll
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `FACEGATE_LOG_COOLDOWN` | `30` | Mindestabstand in Sekunden zwischen zwei Einträgen derselben Person |
+| `FACEGATE_LOG_RETENTION_DAYS` | `30` | Ältere Einträge werden beim Start gelöscht |
+
+### Dashboard und Pfade
+
+| Variable | Standard | Beschreibung |
+|---|---|---|
+| `FACEGATE_WEB_HOST` | `0.0.0.0` | `127.0.0.1` = nur vom Pi selbst erreichbar |
+| `FACEGATE_WEB_PORT` | `8080` | |
+| `FACEGATE_MAX_UPLOAD_MB` | `20` | Maximale Upload-Größe |
+| `FACEGATE_DATA` | `./data` | Datenbank, Passwort-Hash, Session-Schlüssel |
+| `FACEGATE_MODELS` | `./models` | ONNX-Modelle |
+
+## Den richtigen Schwellwert finden
+
+Der Schwellwert ist ein Kompromiss:
+
+```
+   zu niedrig (0,30)              Standard (0,42)              zu hoch (0,60)
+ Fremde werden manchmal      ausgewogen für die meisten   Bekannte werden öfter
+ als bekannt erkannt                Umgebungen            als „Unbekannt" abgelehnt
+```
+
+**So gehst du vor:**
+
+1. Mit dem Standardwert starten und 2–3 Personen anlegen.
+2. Die registrierten Personen ein paar Mal vor die Kamera stellen, bei unterschiedlichem Licht.
+3. Im **Protokoll** die Spalte „Ähnlichkeit" ansehen. Das ist der niedrigste Wert, den echte Treffer erreichen.
+4. Eine **nicht registrierte** Person vor die Kamera stellen. Im Dashboard unter „Gerade erkannt" steht hinter „Unbekannt" ihr bester Wert.
+5. Den Schwellwert zwischen beide Werte legen, eher näher an den Wert der Fremden plus etwas Puffer.
+
+Werden Bekannte zu oft abgelehnt, helfen meist **mehr Proben** (anderer Winkel, anderes Licht) mehr als ein niedrigerer Schwellwert.
