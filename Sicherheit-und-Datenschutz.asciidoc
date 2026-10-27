@@ -1,0 +1,63 @@
+# Sicherheit und Datenschutz
+
+## Umgesetzte Schutzmaßnahmen
+
+| Maßnahme | Schützt vor |
+|---|---|
+| Admin-Passwort, gespeichert als Hash (Werkzeug/scrypt) | Auslesen des Passworts aus der Datei |
+| Zunehmende Wartezeit nach falschem Login (2, 4, 8 … bis 30 s) | Passwort-Raten (Brute Force) |
+| CSRF-Token in jedem Formular | fremde Webseiten, die im Namen des Admins Aktionen auslösen |
+| Session-Cookie `HttpOnly` und `SameSite=Strict` | Cookie-Diebstahl per JavaScript, Cross-Site-Anfragen |
+| Header `X-Frame-Options: DENY`, `nosniff`, `no-referrer` | Clickjacking, MIME-Sniffing |
+| Prüfung der Weiterleitung nach dem Login | Open-Redirect-Angriffe |
+| Jinja2-Autoescaping, DOM-Ausgabe per `textContent` | Cross-Site-Scripting über Namen |
+| Parametrisierte SQL-Abfragen | SQL-Injection |
+| Dateirechte `600` für Passwort-Hash und Session-Schlüssel | andere Benutzer auf dem Pi |
+| Bestätigung über 4 Bilder | Fehlauslösung durch einzelne falsch erkannte Bilder |
+
+## Bekannte Grenzen
+
+### Keine Lebenderkennung (Presentation Attack)
+
+FaceGate prüft **nicht**, ob ein echter Mensch vor der Kamera steht. Ein ausgedrucktes Foto oder ein Video auf dem Handy kann das System täuschen.
+
+**Daraus folgt:** Für eine echte Tür FaceGate nur als **Komfortfunktion** oder zusammen mit einem **zweiten Faktor** einsetzen (PIN-Pad, RFID-Karte). Mögliche Gegenmaßnahmen stehen unter [[Roadmap]].
+
+### Unverschlüsseltes HTTP
+
+Das Dashboard läuft ohne HTTPS. Im eigenen Netz ist das vertretbar, über das Internet aber nicht.
+
+- **Nie** per Portweiterleitung ins Internet freigeben
+- Für Zugriff von unterwegs ein VPN nutzen (WireGuard, Tailscale)
+- Für HTTPS im lokalen Netz einen Reverse-Proxy wie Caddy davorsetzen und `FACEGATE_WEB_HOST=127.0.0.1` setzen
+
+### Physischer Zugriff
+
+Wer an den Pi oder die SD-Karte kommt, kann die Datenbank lesen oder das Relais direkt schalten. Gehäuse und Pi gehören deshalb auf die **gesicherte Seite** der Tür. Außen sitzt nur die Kamera.
+
+### Erkennungsqualität
+
+Gesichtserkennung kann bei Zwillingen, starker Veränderung (Bart, Brille, Alter) oder schlechtem Licht danebenliegen. Studien zeigen außerdem, dass viele Modelle bei manchen Bevölkerungsgruppen schlechter abschneiden. Deshalb vor dem Einsatz mit den tatsächlichen Nutzern testen und den Schwellwert anpassen, siehe [[Konfiguration]].
+
+## Datenschutz (DSGVO)
+
+Gesichtsmerkmale zur eindeutigen Identifizierung sind **biometrische Daten** und gehören damit zu den besonderen Kategorien personenbezogener Daten nach **Art. 9 DSGVO**. Ihre Verarbeitung ist grundsätzlich verboten, es sei denn, eine Ausnahme greift. Im privaten oder kleinen Rahmen ist das in der Regel die **ausdrückliche Einwilligung**.
+
+> Hinweis: Das ist keine Rechtsberatung. Für einen Einsatz in einem Unternehmen den Datenschutzbeauftragten einbeziehen. In Betrieben mit Betriebsrat ist dieser bei Zugangskontrollsystemen außerdem mitbestimmungspflichtig.
+
+### Wie FaceGate Daten sparsam hält
+
+- **Keine Fotos gespeichert.** Hochgeladene Bilder werden nur im Arbeitsspeicher verarbeitet und dann verworfen. Gespeichert wird nur der Merkmalsvektor.
+- **Unbekannte werden nicht gespeichert.** Von ihnen gibt es weder Vektor noch Bild, nur die Protokollzeile „Unbekannte Person".
+- **Sofortiges Löschen.** Eine gelöschte Person verliert alle Vektoren sofort (Recht auf Löschung, Art. 17).
+- **Begrenzte Speicherdauer.** Das Protokoll wird nach 30 Tagen automatisch bereinigt.
+- **Alles lokal.** Keine Cloud, keine Übertragung an Dritte.
+
+### Checkliste für den Einsatz
+
+- [ ] Jede registrierte Person hat **schriftlich** eingewilligt und weiß, dass sie die Einwilligung jederzeit widerrufen kann.
+- [ ] Es gibt eine Alternative ohne Gesichtserkennung (Schlüssel, Karte). Eine Einwilligung ist nur freiwillig, wenn man auch Nein sagen kann.
+- [ ] Ein **Hinweisschild** an der Kamera informiert alle, die ins Bild laufen.
+- [ ] Die Kamera erfasst nur den Eingangsbereich, keine öffentlichen Wege oder Nachbargrundstücke.
+- [ ] Die Speicherdauer des Protokolls ist so kurz wie möglich eingestellt.
+- [ ] Bei einem Firmeneinsatz: Verarbeitung ins Verzeichnis der Verarbeitungstätigkeiten aufnehmen und eine Datenschutz-Folgenabschätzung prüfen (Art. 35).
