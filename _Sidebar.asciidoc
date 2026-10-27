@@ -1,0 +1,18 @@
+**[[FaceGate|Home]]**
+
+**Einrichtung**
+- [[Hardware und Verkabelung]]
+- [[Installation]]
+
+**Betrieb**
+- [[Benutzung]]
+- [[Konfiguration]]
+- [[Fehlerbehebung]]
+
+**Hintergrund**
+- [[Architektur]]
+- [[Sicherheit und Datenschutz]]
+- [[Roadmap]]
+
+---
+[Repository](https://github.com/FelixHCySe/FaceGate)
