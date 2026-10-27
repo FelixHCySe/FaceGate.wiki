@@ -1,0 +1,113 @@
+# Architektur
+
+## Überblick
+
+```
+┌───────────────┐   Bild    ┌──────────────┐  Gesichter  ┌──────────────┐  128-D-Vektor
+│ Camera Module │──────────►│    YuNet     │────────────►│    SFace     │──────────────┐
+│ 3 (Picamera2) │           │ (Erkennung)  │  + 5 Punkte │(Merkmale)    │              │
+└───────────────┘           └──────────────┘             └──────────────┘              ▼
+                                                                              ┌─────────────────┐
+                                                                              │ Vergleich mit   │
+                                                                              │ Datenbank       │
+                                                                              │ (Kosinus-Ähnl.) │
+                                                                              └────────┬────────┘
+                                ┌──────────────────────┬───────────────────────────────┤
+                                ▼                      ▼                               ▼
+                      ┌──────────────────┐  ┌────────────────────┐        ┌────────────────────┐
+                      │ Overlay (Monitor)│  │ AccessController   │        │ SharedState        │
+                      │ Name/Alter/Rechte│  │ 4 Bilder in Folge  │        │ → Web-Dashboard    │
+                      └──────────────────┘  │ → Relais + Log     │        └────────────────────┘
+                                            └────────────────────┘
+```
+
+## Module
+
+| Datei | Aufgabe |
+|---|---|
+| `main.py` | Hauptschleife, Overlay, `AccessController`, `SharedState`, startet das Dashboard in einem eigenen Thread |
+| `recognizer.py` | `FaceEngine` (YuNet + SFace) und `FaceMatcher` (Vergleich, lädt automatisch neu) |
+| `database.py` | SQLite-Zugriff: Personen, Embeddings, Protokoll, Versionszähler |
+| `hardware.py` | `Camera` (Pi-Kamera → USB → Video) und `Door` (Relais mit Timer) |
+| `web.py` | Flask-App: Login, CSRF, Personenverwaltung, MJPEG-Stream, CSV-Export |
+| `cli.py` | Verwaltung über die Kommandozeile |
+| `config.py` | Alle Einstellungen, über Umgebungsvariablen überschreibbar |
+
+## Schritt 1: Gesicht finden (YuNet)
+
+[YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) ist ein sehr kleines neuronales Netz (ca. 75 000 Parameter), das speziell für schnelle Gesichtserkennung auf schwacher Hardware gebaut wurde. Pro Gesicht liefert es:
+
+- einen Rahmen (x, y, Breite, Höhe)
+- **5 Landmarken**: beide Augen, Nasenspitze, beide Mundwinkel
+- einen Konfidenzwert (0–1). Unter 0,85 wird das Gesicht verworfen.
+
+Für mehr Tempo läuft die Erkennung auf einem auf 640 px Breite verkleinerten Bild. Die Koordinaten werden danach wieder auf das Originalbild hochgerechnet.
+
+## Schritt 2: Merkmale berechnen (SFace)
+
+[SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) macht aus einem Gesicht einen **Merkmalsvektor mit 128 Zahlen** (Embedding). Vorher richtet `alignCrop` das Gesicht anhand der 5 Landmarken aus: Es wird gedreht und skaliert, bis die Augen immer an derselben Stelle liegen. Dadurch spielen Kopfneigung und Abstand kaum noch eine Rolle.
+
+Das Netz ist so trainiert, dass Bilder **derselben Person** nahe beieinanderliegende Vektoren ergeben und Bilder **verschiedener Personen** weit entfernte.
+
+## Schritt 3: Vergleichen (Kosinus-Ähnlichkeit)
+
+Alle Vektoren werden auf Länge 1 normiert. Dann ist die Kosinus-Ähnlichkeit einfach das Skalarprodukt:
+
+```
+ähnlichkeit = a · b = cos(Winkel zwischen a und b)
+```
+
+| Wert | Bedeutung |
+|---|---|
+| ≈ 1,0 | praktisch identisch |
+| > 0,5 | typisch für dieselbe Person |
+| 0,42 | Standard-Schwellwert von FaceGate |
+| < 0,3 | typisch für fremde Personen |
+
+Alle gespeicherten Proben liegen als Matrix im Speicher, deshalb ist der Vergleich eine einzige Matrixmultiplikation (`matrix @ embedding`). Auch bei hunderten Proben dauert das weniger als eine Millisekunde. Die beste Probe gewinnt, wenn sie über dem Schwellwert liegt.
+
+## Schritt 4: Entscheidung (AccessController)
+
+Ein einzelnes Bild kann täuschen, zum Beispiel bei Bewegungsunschärfe oder ungünstigem Winkel. Deshalb muss dieselbe Person in **4 aufeinanderfolgenden Bildern** erkannt werden (`CONFIRM_FRAMES`). Erst dann
+
+- öffnet das Relais, wenn die Person die Berechtigung `tuer` hat,
+- entsteht ein Protokolleintrag, höchstens einer alle 30 Sekunden pro Person.
+
+Bleibt die Person vor der Kamera stehen, verlängert sich die Öffnungszeit automatisch.
+
+## Datenbank
+
+SQLite-Datei `data/facegate.db`:
+
+```
+persons      id, name, birthdate, permissions, active, created
+embeddings   id, person_id → persons, vector (512 Byte = 128 × float32), created
+access_log   id, ts, person_id, name, score, granted, note
+meta         key, value   (Versionszähler)
+```
+
+- **Keine Fotos**, nur Vektoren. Aus einem Vektor lässt sich das Gesicht nicht ohne Weiteres zurückrechnen.
+- `ON DELETE CASCADE`: Wird eine Person gelöscht, verschwinden ihre Vektoren automatisch mit.
+- Jede Änderung erhöht den **Versionszähler**. Die Erkennungsschleife prüft ihn alle 2 Sekunden und lädt bei einer Änderung neu. So wirken Änderungen im Dashboard ohne Neustart.
+- WAL-Modus erlaubt gleichzeitiges Lesen (Erkennung) und Schreiben (Dashboard).
+
+## Threads
+
+| Thread | Aufgabe |
+|---|---|
+| Hauptthread | Kamera → Erkennung → Overlay → Anzeige |
+| `web` | Flask/Werkzeug-Server, jede Anfrage in einem eigenen Thread |
+| Timer | schließt das Relais nach Ablauf der Öffnungszeit |
+
+OpenCV-Netze sind nicht thread-sicher. Deshalb hat das Dashboard für die Registrierung eine **eigene** `FaceEngine`-Instanz, die durch einen Lock geschützt ist. Jeder Thread bekommt außerdem eine eigene SQLite-Verbindung (`threading.local`).
+
+## Warum diese Technik?
+
+| Alternative | Warum nicht |
+|---|---|
+| `face_recognition` / dlib | Kompilieren auf dem Pi dauert lange, die Erkennung ist langsamer |
+| Haar-Cascades | veraltet, viele Fehlerkennungen, keine Landmarken |
+| Cloud-APIs | Gesichtsdaten verlassen das Gerät, problematisch nach DSGVO, abhängig vom Internet |
+| Hailo AI HAT | schneller, aber nicht nötig. Der Pi 5 schafft YuNet + SFace auch allein flüssig. |
+
+YuNet + SFace sind direkt in OpenCV eingebaut (`cv2.FaceDetectorYN`, `cv2.FaceRecognizerSF`), brauchen keine weiteren Abhängigkeiten und laufen komplett offline.
