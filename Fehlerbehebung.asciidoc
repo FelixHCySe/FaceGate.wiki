@@ -1,0 +1,99 @@
+# Fehlerbehebung
+
+Bei jedem Problem zuerst in die Logs schauen:
+```bash
+journalctl -u facegate -n 50     # beim Autostart
+python main.py                   # bei manuellem Start erscheinen die Logs direkt
+```
+
+## Kamera
+
+**„Pi-Kamera nicht verfügbar" / `rpicam-hello` findet keine Kamera**
+- Ist es das richtige Kabel? Der Pi 5 braucht 22-Pin auf 15-Pin.
+- Kabel falsch herum? Am Pi zeigen die Kontakte zur Platine.
+- Ist der Verschlussbügel ganz geschlossen?
+- System aktuell? `sudo apt update && sudo apt full-upgrade`
+
+**„Pipeline handler in use by another process" / „Device or resource busy"**
+Ein anderes Programm nutzt die Kamera schon, zum Beispiel der Autostart-Dienst, während du `main.py` oder `cli.py add --camera` manuell startest:
+```bash
+sudo systemctl stop facegate
+```
+
+**`ModuleNotFoundError: No module named 'picamera2'`**
+Das venv wurde ohne `--system-site-packages` angelegt. Neu anlegen:
+```bash
+rm -rf .venv && python3 -m venv --system-site-packages .venv
+source .venv/bin/activate && pip install -r requirements.txt
+```
+
+**Farben sind vertauscht (Haut wirkt bläulich)**
+Das kann je nach libcamera-Version vorkommen. In `hardware.py` in der Methode `Camera.read` die Zeile `return self.picam.capture_array("main")` ersetzen durch:
+```python
+return cv2.cvtColor(self.picam.capture_array("main"), cv2.COLOR_RGB2BGR)
+```
+
+## Erkennung
+
+**„Modell fehlt: …onnx"**
+`./download_models.sh` ausführen. Ist die Datei nur wenige hundert Byte groß, wurde statt des Modells eine Fehlerseite geladen. Dann die Datei löschen und das Skript erneut ausführen.
+
+**Bekannte Person wird als „Unbekannt" angezeigt**
+1. Mehr Proben hinzufügen, am besten direkt am Einsatzort über „aktuelles Kamerabild verwenden"
+2. Licht verbessern, vor allem Gegenlicht vermeiden
+3. Ist die Person näher an der Kamera? Das Gesicht muss mindestens 80 px groß sein.
+4. Ist sie im Dashboard als **aktiv** markiert?
+5. Erst danach den Schwellwert senken, siehe [[Konfiguration]]
+
+**Fremde werden als bekannte Person erkannt**
+Den Schwellwert erhöhen (`FACEGATE_MATCH_THRESHOLD=0.5`) und Proben in schlechter Qualität zurücksetzen und neu aufnehmen.
+
+**„Kein Gesicht gefunden" beim Hochladen**
+- Das Gesicht ist zu klein, zu stark verdeckt oder zu sehr von der Seite aufgenommen.
+- Das Foto ist gedreht. Handyfotos speichern die Drehung manchmal nur in den EXIF-Daten. Foto vorher richtig gedreht speichern.
+
+**Niedrige Bildrate**
+- Aktivkühler verbaut? Ohne Kühlung drosselt der Pi 5 unter Dauerlast. Prüfen mit `vcgencmd measure_temp` und `vcgencmd get_throttled` (Ausgabe sollte `0x0` sein).
+- `FACEGATE_DETECT_WIDTH=480` oder eine kleinere Auflösung (`FACEGATE_WIDTH=960 FACEGATE_HEIGHT=540`) setzen
+- Mit `--headless` laufen lassen, die Anzeige kostet ebenfalls Rechenzeit.
+
+## Tür / Relais
+
+**„Kein GPIO verfügbar – Tür wird nur simuliert"**
+`gpiozero` fehlt oder das venv sieht es nicht, siehe oben unter `picamera2`. Auf einem normalen PC ist diese Meldung normal.
+
+**Relais zieht beim Start an und fällt bei Erkennung ab**
+Das Relaismodul ist Active-Low: `FACEGATE_RELAY_ACTIVE_HIGH=0`
+
+**Relais klickt, aber der Türöffner reagiert nicht**
+- An NO und COM angeschlossen, nicht an NC?
+- Hat der Türöffner ein eigenes, passendes Netzteil (Spannung und AC/DC prüfen)?
+- Zum Testen den Türöffner direkt ans Netzteil halten.
+
+## Dashboard
+
+**Seite nicht erreichbar**
+- IP prüfen: `hostname -I`
+- Läuft das Programm? `systemctl status facegate`
+- Ist `--no-web` gesetzt oder `FACEGATE_WEB_HOST=127.0.0.1`?
+- Firewall aktiv? `sudo ufw allow 8080/tcp`
+
+**„Es ist noch kein Admin-Passwort gesetzt"**
+`python cli.py set-password` ausführen.
+
+**„Ungültiges CSRF-Token"**
+Die Seite war zu lange offen oder du hast dich in einem anderen Tab neu angemeldet. Seite neu laden und noch einmal absenden.
+
+**Passwort vergessen**
+Einfach neu setzen, dafür brauchst du das alte nicht:
+```bash
+python cli.py set-password && sudo systemctl restart facegate
+```
+
+## Alles zurücksetzen
+
+```bash
+sudo systemctl stop facegate
+rm -rf ~/facegate/data      # löscht ALLE Personen, das Protokoll und das Passwort
+python cli.py set-password
+```
