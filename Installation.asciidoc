@@ -1,0 +1,97 @@
+# Installation
+
+## 1. Raspberry Pi OS einrichten
+
+1. Mit dem **Raspberry Pi Imager** „Raspberry Pi OS (64-bit)" auf die SD-Karte schreiben, nicht die Lite-Version, wenn ein Monitor dranhängt.
+2. Im Imager unter „Einstellungen bearbeiten" Benutzername, Passwort, WLAN und **SSH aktivieren** festlegen.
+3. Pi starten und per SSH verbinden:
+
+```bash
+ssh pi@<IP-des-Pi>
+sudo apt update && sudo apt full-upgrade -y
+```
+
+## 2. Systempakete
+
+```bash
+sudo apt install -y python3-picamera2 python3-gpiozero python3-venv git
+```
+
+`picamera2` und `gpiozero` kommen bewusst aus apt und nicht aus pip. Sie hängen eng an `libcamera` und dem Kernel des Pi, die pip-Versionen passen oft nicht dazu.
+
+## 3. FaceGate holen
+
+```bash
+git clone https://github.com/FelixHCySe/FaceGate.git ~/facegate
+cd ~/facegate
+```
+
+## 4. Virtuelle Umgebung
+
+```bash
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+`--system-site-packages` sorgt dafür, dass die per apt installierten Pakete (picamera2, gpiozero, numpy) im venv sichtbar sind.
+
+## 5. KI-Modelle laden
+
+```bash
+chmod +x download_models.sh
+./download_models.sh
+```
+
+Das lädt zwei Modelle aus dem OpenCV Model Zoo in den Ordner `models/`:
+
+| Datei | Größe | Aufgabe |
+|---|---|---|
+| `face_detection_yunet_2023mar.onnx` | ca. 230 KB | Gesichter finden |
+| `face_recognition_sface_2021dec.onnx` | ca. 37 MB | Gesichter wiedererkennen |
+
+## 6. Admin-Passwort setzen
+
+```bash
+python cli.py set-password
+```
+
+Das Passwort braucht mindestens 10 Zeichen und wird nur als Hash in `data/admin.hash` gespeichert.
+
+## 7. Erster Start
+
+```bash
+python main.py              # mit Monitor (Vollbild, Beenden mit q oder Esc)
+python main.py --headless   # ohne Monitor
+```
+
+Im Browser `http://<IP-des-Pi>:8080` öffnen, anmelden und die erste Person anlegen, siehe [[Benutzung]].
+
+## 8. Autostart beim Booten
+
+```bash
+nano facegate.service                       # User und Pfade prüfen
+sudo cp facegate.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now facegate
+```
+
+Nützliche Befehle:
+
+```bash
+systemctl status facegate        # läuft es?
+journalctl -u facegate -f        # Live-Logs
+sudo systemctl restart facegate  # nach Änderungen neu starten
+```
+
+Ohne Monitor hängst du in der Datei `--headless` an die `ExecStart`-Zeile an.
+
+## Update
+
+```bash
+cd ~/facegate && git pull
+source .venv/bin/activate && pip install -r requirements.txt
+sudo systemctl restart facegate
+```
+
+Datenbank und Passwort liegen in `data/` und bleiben bei einem Update erhalten.
