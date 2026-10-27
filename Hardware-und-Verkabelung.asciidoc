@@ -1,0 +1,81 @@
+# Hardware und Verkabelung
+
+## Einkaufsliste
+
+| Teil | Hinweis |
+|---|---|
+| Raspberry Pi 5 | 4 GB reichen, 8 GB schaden nicht |
+| Offizielles 27-W-Netzteil (USB-C) | schwächere Netzteile führen unter Last zu Abstürzen |
+| microSD-Karte, mind. 32 GB | A2-Karten sind spürbar schneller |
+| Pi Camera Module 3 | Standard- oder Wide-Version, beides geht |
+| **Kamerakabel 22-Pin auf 15-Pin** | Der Pi 5 hat kleinere Buchsen als ältere Modelle. Das Kabel, das der Kamera beiliegt, passt **nicht**. |
+| Aktivkühler für den Pi 5 | empfohlen, weil die Erkennung dauerhaft Last erzeugt |
+| 1-Kanal-Relaismodul, 5 V | mit Optokoppler, falls möglich |
+| Elektrischer Türöffner + eigenes Netzteil | meist 12 V AC/DC, je nach Modell |
+| Monitor mit HDMI (optional) | für die Live-Anzeige direkt am Gerät |
+
+## Kamera anschließen
+
+1. Pi ausschalten und vom Strom trennen.
+2. An einer der beiden Kamerabuchsen (CAM/DISP 0 oder 1) den Verschlussbügel vorsichtig hochziehen.
+3. Das schmale Ende des Kabels mit den Kontakten **zur Platine** hin einstecken und den Bügel schließen.
+4. Das breite Ende genauso in die Kamera stecken.
+5. Testen:
+
+```bash
+rpicam-hello --list-cameras
+rpicam-hello -t 5000      # 5 Sekunden Vorschau
+```
+
+Wird keine Kamera gefunden, sitzt das Kabel meist falsch herum oder nicht ganz drin.
+
+## Relais anschließen
+
+| Relaismodul | Raspberry Pi | Pin-Nummer |
+|---|---|---|
+| VCC | 5 V | Pin 2 |
+| GND | GND | Pin 6 |
+| IN  | GPIO17 | Pin 11 |
+
+```
+            Raspberry Pi 5 (Draufsicht, USB-Anschlüsse unten)
+   3V3  (1) ●  ● (2)  5V   ──── VCC Relais
+ GPIO2  (3) ●  ● (4)  5V
+ GPIO3  (5) ●  ● (6)  GND  ──── GND Relais
+ GPIO4  (7) ●  ● (8)  GPIO14
+   GND  (9) ●  ● (10) GPIO15
+GPIO17 (11) ●  ● (12) GPIO18
+   │
+   └──── IN Relais
+```
+
+Den GPIO-Pin kannst du mit `FACEGATE_RELAY_PIN` ändern, siehe [[Konfiguration]].
+
+### Active-High oder Active-Low?
+
+Viele günstige Relaismodule schalten, wenn der Eingang auf **LOW** liegt. Merkst du das, weil das Relais beim Start anzieht und bei einer Erkennung abfällt, dann setzt du:
+
+```bash
+FACEGATE_RELAY_ACTIVE_HIGH=0
+```
+
+## Türöffner anschließen
+
+```
+ Netzteil Türöffner (+) ──── COM  ┐
+                                  │ Relais
+ Türöffner (+)          ──── NO   ┘
+ Türöffner (−)          ──── Netzteil (−)
+```
+
+- **NO** (normally open) bedeutet, dass die Tür nur öffnet, solange das Relais anzieht. Fällt der Pi aus, bleibt die Tür zu („fail-secure").
+- Für einen Fluchtweg nimmst du stattdessen **NC** und einen passenden Türöffner („fail-safe"). Fluchtwege dürfen nie von Software abhängen.
+- Den Türöffner **nie** über den Pi mit Strom versorgen, er braucht immer ein eigenes Netzteil.
+- Bei 230 V gilt: Die Installation darf nur eine Elektrofachkraft machen.
+
+## Kamera positionieren
+
+- Ungefähr auf Augenhöhe (1,50–1,70 m), leicht nach unten geneigt
+- Abstand zur Person 50–150 cm. Das Gesicht muss im Bild mindestens 80 Pixel groß sein.
+- Kein Gegenlicht: Fenster oder Lampen hinter der Person machen das Gesicht zu dunkel.
+- Gleichmäßiges Licht von vorne verbessert die Erkennung deutlich.
