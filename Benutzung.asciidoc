@@ -1,0 +1,82 @@
+# Benutzung
+
+## Das Bildschirm-Overlay
+
+| Farbe | Bedeutung |
+|---|---|
+| 🟩 Grün | Bekannte Person mit Türrecht. Die Tür öffnet. |
+| 🟧 Orange | Bekannte Person ohne Türrecht. Sie wird angezeigt, aber die Tür bleibt zu. |
+| 🟥 Rot | Unbekannte Person |
+
+Unter jedem Gesicht stehen Name, Alter und Berechtigungen. Oben siehst du, ob die Tür offen ist, und die aktuelle Bildrate.
+
+> Umlaute werden im Overlay als ae/oe/ue angezeigt, weil die eingebaute OpenCV-Schrift keine Umlaute kann. Im Dashboard erscheinen sie normal.
+
+## Web-Dashboard
+
+Adresse: `http://<IP-des-Pi>:8080` (die IP zeigt `hostname -I`)
+
+### Live
+
+- Live-Bild mit Overlay
+- Türstatus und wer gerade erkannt wird, jede Sekunde aktualisiert
+- Die letzten Zugangsereignisse
+
+### Personen
+
+**Person anlegen:** *Personen → + Person anlegen*
+
+1. **Name** eingeben
+2. **Geburtsdatum**: daraus wird das Alter automatisch berechnet und bleibt immer aktuell
+3. **Berechtigungen** kommagetrennt eintragen, z. B. `tuer, labor`. Nur `tuer` öffnet die Tür, alle anderen werden nur angezeigt.
+4. **Fotos** hochladen und/oder „aktuelles Kamerabild verwenden" anhaken, während die Person vor der Kamera steht
+
+**Tipps für gute Gesichtsproben:**
+
+- 3–5 Proben pro Person, mehr bringt kaum noch etwas
+- Leicht unterschiedliche Winkel: frontal, etwas nach links, etwas nach rechts
+- Am besten unter den Lichtverhältnissen am späteren Einsatzort
+- Mit und ohne Brille, wenn die Person beides trägt
+- Pro Foto wird nur das **größte** Gesicht verwendet, Gruppenfotos sind also ungeeignet
+
+**Person bearbeiten:** Auf den Namen klicken. Hier kannst du ändern:
+
+- Name, Geburtsdatum, Berechtigungen
+- **aktiv/gesperrt**: Gesperrte Personen werden wie Unbekannte behandelt, ihre Daten bleiben aber erhalten
+- Proben hinzufügen oder alle zurücksetzen
+- Person löschen: entfernt sofort alle Gesichtsdaten
+
+Änderungen wirken nach höchstens 2 Sekunden, ein Neustart ist nicht nötig.
+
+### Protokoll
+
+- Die letzten 500 Ereignisse mit Zeit, Name, Ähnlichkeitswert und Ergebnis
+- **CSV exportieren** öffnet sich direkt richtig in Excel (Semikolon, UTF-8)
+- Pro Person entsteht höchstens alle 30 Sekunden ein Eintrag, damit das Protokoll nicht vollläuft
+
+## Kommandozeile
+
+```bash
+source ~/facegate/.venv/bin/activate && cd ~/facegate
+
+# Person mit Fotos anlegen
+python cli.py add "Max Muster" --birthdate 2001-05-14 --permissions tuer,labor --photos fotos/max/*.jpg
+
+# Person über die Kamera anlegen (5 Fotos, Kopf dabei leicht drehen)
+python cli.py add "Max Muster" --birthdate 2001-05-14 --permissions tuer --camera 5
+
+python cli.py list          # alle Personen anzeigen
+python cli.py delete 3      # Person mit ID 3 löschen
+python cli.py set-password  # Admin-Passwort ändern
+```
+
+> Mit `--camera` darf `main.py` nicht gleichzeitig laufen, weil nur ein Programm die Pi-Kamera nutzen kann. Vorher `sudo systemctl stop facegate` ausführen oder die Person übers Dashboard anlegen.
+
+## Programmoptionen
+
+```bash
+python main.py --headless              # kein Fenster
+python main.py --no-web                # ohne Dashboard
+python main.py --camera usb            # USB-Webcam erzwingen
+python main.py --camera testvideo.mp4  # Videodatei als Quelle (Endlosschleife)
+```
