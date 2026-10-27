@@ -1,0 +1,35 @@
+# Roadmap
+
+Ideen für Erweiterungen, grob nach Aufwand sortiert.
+
+## Sicherheit
+
+- [ ] **Lebenderkennung durch Blinzeln:** Augenöffnung über mehrere Bilder messen (Eye Aspect Ratio aus Landmarken, z. B. mit MediaPipe Face Mesh). Zutritt nur nach erkanntem Blinzeln.
+- [ ] **Zweiter Faktor:** RFID-Leser (RC522 über SPI) oder PIN-Pad. Die Tür öffnet erst bei Gesicht **und** Karte.
+- [ ] **Anti-Spoofing-Modell:** Ein kleines CNN, das echte Gesichter von Fotos oder Bildschirmen unterscheidet (z. B. MiniFASNet, gibt es als ONNX)
+- [ ] **Tiefenkamera:** Eine Intel RealSense oder OAK-D erkennt flache Fotos sofort.
+- [ ] **HTTPS** direkt eingebaut statt über einen Reverse-Proxy
+- [ ] **Mehrere Admin-Konten** mit eigenem Login, das Protokoll vermerkt Änderungen pro Admin
+
+## Funktionen
+
+- [ ] **Zeitfenster pro Berechtigung**, z. B. `labor` nur Mo–Fr 8–18 Uhr
+- [ ] **Ablaufdatum** für Personen (Gäste, Praktikanten)
+- [ ] **Benachrichtigung** bei unbekannten Personen per Telegram-Bot, E-Mail oder ntfy
+- [ ] **Begrüßung per Lautsprecher**, z. B. „Hallo Max" mit Text-to-Speech
+- [ ] **Status-LED** grün/rot neben der Kamera
+- [ ] **Türkontakt** (Reed-Schalter) auswerten: Wurde die Tür tatsächlich geöffnet?
+- [ ] **REST-API** für Smart-Home-Systeme (Home Assistant, MQTT)
+
+## Leistung
+
+- [ ] **Hailo AI HAT+** nutzen für höhere Bildraten und größere Modelle
+- [ ] **Tracking** zwischen Bildern, damit SFace nicht in jedem Bild für jedes Gesicht neu rechnen muss
+- [ ] **Automatisches Nachlernen:** Bei sehr sicheren Treffern gelegentlich eine neue Probe speichern, damit sich das System an Veränderungen wie Bart oder Frisur anpasst
+
+## Entwicklung
+
+- [ ] Unit-Tests mit pytest (Datenbank, Matcher, AccessController)
+- [ ] GitHub Actions: Lint und Tests bei jedem Push
+- [ ] Docker-Image für die Entwicklung am PC
+- [ ] Englische Übersetzung von Dashboard und Wiki
